@@ -64,6 +64,13 @@ function applyRoleUI(user) {
     if (activePage && (activePage.id === 'fees' || activePage.id === 'team' || activePage.id === 'messages')) {
       activatePage('dashboard');
     }
+
+    // The Setup tab is admin-only. If an administrator logged out while it was
+    // open, a teacher signing in would otherwise land on a Scores page with
+    // every tab panel hidden. Fall back to the score entry tab.
+    if (activeScoreTab() === 'setup') {
+      switchScoreTab('entry');
+    }
   }
 }
 
