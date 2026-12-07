@@ -1,6 +1,9 @@
 const express = require('express');
 const { SECTIONS, CLASS_ORDER, sectionForClass } = require('../constants');
-const { fail, parseId } = require('./helpers');
+const { fail, parseId, parseISODate } = require('./helpers');
+
+const MAX_LIST = 5000;
+const MAX_BULK_IDS = 2000;
 
 const ATTENDANCE_SELECT = '*, pupil:pupils!inner(full_name, section, class_level)';
 
@@ -25,10 +28,17 @@ module.exports = ({ supabase }) => {
     let query = supabase
       .from('attendance')
       .select(ATTENDANCE_SELECT)
-      .order('attendance_date', { ascending: false });
+      .order('attendance_date', { ascending: false })
+      .limit(MAX_LIST);
 
     if (filters.date) {
-      query = query.eq('attendance_date', filters.date);
+      const date = parseISODate(filters.date);
+      if (!date) {
+        const error = new Error('Attendance date must be a valid YYYY-MM-DD date.');
+        error.code = 'BAD_DATE';
+        throw error;
+      }
+      query = query.eq('attendance_date', date);
     }
 
     const { data, error } = await query;
@@ -63,6 +73,7 @@ module.exports = ({ supabase }) => {
       });
       res.json(records);
     } catch (err) {
+      if (err.code === 'BAD_DATE') return res.status(400).json({ error: err.message });
       fail(res, err, 'Failed to fetch attendance');
     }
   });
@@ -73,6 +84,7 @@ module.exports = ({ supabase }) => {
       const records = await fetchAttendance({ date: req.params.date });
       res.json(records);
     } catch (err) {
+      if (err.code === 'BAD_DATE') return res.status(400).json({ error: err.message });
       fail(res, err, 'Failed to fetch attendance for date');
     }
   });
@@ -136,10 +148,17 @@ module.exports = ({ supabase }) => {
   // MARK attendance for every pupil in a group (upsert)
   router.post('/bulk', async (req, res) => {
     try {
-      const { pupil_ids, attendance_date, status } = req.body;
+      const { pupil_ids, status } = req.body;
+      const attendance_date = parseISODate(req.body.attendance_date);
 
-      if (!Array.isArray(pupil_ids) || pupil_ids.length === 0 || !attendance_date || !status) {
+      if (!Array.isArray(pupil_ids) || pupil_ids.length === 0 || !req.body.attendance_date || !status) {
         return res.status(400).json({ error: 'pupil_ids, attendance_date, and status are required' });
+      }
+      if (!attendance_date) {
+        return res.status(400).json({ error: 'Attendance date must be a valid YYYY-MM-DD date.' });
+      }
+      if (pupil_ids.length > MAX_BULK_IDS) {
+        return res.status(400).json({ error: `Too many pupil ids in one request (maximum ${MAX_BULK_IDS}).` });
       }
 
       const validStatuses = ['Present', 'Absent', 'Late'];
@@ -174,10 +193,14 @@ module.exports = ({ supabase }) => {
   router.post('/', async (req, res) => {
     try {
       const pupilId = parseId(req.body.pupil_id);
-      const { attendance_date, status } = req.body;
+      const status = req.body.status;
+      const attendance_date = parseISODate(req.body.attendance_date);
 
-      if (!pupilId || !attendance_date || !status) {
+      if (!req.body.attendance_date || !status || !pupilId) {
         return res.status(400).json({ error: 'pupil_id, attendance_date, and status are required' });
+      }
+      if (!attendance_date) {
+        return res.status(400).json({ error: 'Attendance date must be a valid YYYY-MM-DD date.' });
       }
 
       const validStatuses = ['Present', 'Absent', 'Late'];
@@ -212,7 +235,8 @@ module.exports = ({ supabase }) => {
   // GET attendance summary by section and class for a date
   router.get('/summary/:date', async (req, res) => {
     try {
-      const date = req.params.date;
+      const date = parseISODate(req.params.date);
+      if (!date) return res.status(400).json({ error: 'Attendance date must be a valid YYYY-MM-DD date.' });
 
       const [pupilResult, attendanceResult] = await Promise.all([
         supabase.from('pupils').select('section, class_level'),

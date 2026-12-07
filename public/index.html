@@ -54,7 +54,11 @@
             <input type="password" id="signup-confirm" autocomplete="new-password" minlength="8" placeholder="Repeat password" required />
           </div>
         </div>
-        <p class="auth-note">The first account created becomes the administrator. Every later account is a teacher.</p>
+        <div class="form-group">
+          <label for="signup-invite">Signup Code <span class="muted">(required once the school has an account)</span></label>
+          <input type="text" id="signup-invite" autocomplete="off" placeholder="Ask the administrator if you don't have one" />
+        </div>
+        <p class="auth-note">The first account created becomes the administrator. Later accounts are teachers and need a signup code from the administrator.</p>
         <button type="submit" class="btn btn-primary auth-submit">Create Account</button>
       </form>
     </div>

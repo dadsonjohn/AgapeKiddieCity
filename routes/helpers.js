@@ -19,9 +19,41 @@ function isMissingColumn(error, column) {
   return String(error.message || '').toLowerCase().includes(String(column).toLowerCase());
 }
 
+// PostgREST reports an ON CONFLICT target without a matching unique index as
+// 42P10 ("there is no unique or exclusion constraint...").
+function isMissingUniqueConstraint(error) {
+  if (!error) return false;
+  if (error.code === '42P10') return true;
+  return /no unique or exclusion constraint/i.test(String(error.message || ''));
+}
+
+// The transactional payment RPC is not visible to PostgREST until the schema
+// cache is reloaded; report that as "function not found" (PGRST202).
+function isMissingFunction(error) {
+  if (!error) return false;
+  if (error.code === 'PGRST202') return true;
+  return /could not find the function/i.test(String(error.message || ''));
+}
+
 function parseId(value) {
   const text = String(value ?? '');
   return /^\d+$/.test(text) ? Number(text) : null;
+}
+
+// Validates a YYYY-MM-DD date. Returns the normalized string or null.
+function parseISODate(value) {
+  const text = String(value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+
+  const [year, month, day] = text.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day) {
+    return null;
+  }
+
+  return text;
 }
 
 function comparePupils(a, b) {
@@ -43,7 +75,7 @@ function mapInvoice(row) {
     pupil_name: pupil.full_name || 'Unknown pupil',
     pupil_section: pupil.section || '',
     pupil_class: pupil.class_level || pupil.section || '',
-    balance_due: billed - paid
+    balance_due: Math.max(0, billed - paid)
   };
 }
 
@@ -56,9 +88,12 @@ function compareInvoices(a, b) {
 module.exports = {
   fail,
   parseId,
+  parseISODate,
   comparePupils,
   mapInvoice,
   compareInvoices,
   isMissingTable,
-  isMissingColumn
+  isMissingColumn,
+  isMissingUniqueConstraint,
+  isMissingFunction
 };

@@ -306,6 +306,13 @@ module.exports = ({ supabase, requireAdmin }) => {
 
       const startDate = text(req.body.start_date, 10) || null;
       const endDate = text(req.body.end_date, 10) || null;
+      const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+      if (startDate && !datePattern.test(startDate)) {
+        return res.status(400).json({ error: 'Term start date must be a valid YYYY-MM-DD date.' });
+      }
+      if (endDate && !datePattern.test(endDate)) {
+        return res.status(400).json({ error: 'Term end date must be a valid YYYY-MM-DD date.' });
+      }
       if (startDate && endDate && startDate > endDate) {
         return res.status(400).json({ error: 'The term start date must be before the end date.' });
       }
@@ -646,6 +653,9 @@ module.exports = ({ supabase, requireAdmin }) => {
       const classLevel = text(req.body.class_level, 40);
       const subjectId = parseId(req.body.subject_id) || parseId(req.body.subject);
       const entries = Array.isArray(req.body.scores) ? req.body.scores : [];
+      if (entries.length > 5000) {
+        return res.status(400).json({ error: 'Too many score entries in one request (maximum 5000).' });
+      }
 
       if (!term || !academicYear) {
         return res.status(400).json({ error: 'Term and academic year are required.' });
@@ -736,6 +746,9 @@ module.exports = ({ supabase, requireAdmin }) => {
       const requestedIds = Array.isArray(req.body.pupil_ids)
         ? req.body.pupil_ids.map(parseId).filter(Boolean)
         : [];
+      if (requestedIds.length > 500) {
+        return res.status(400).json({ error: 'Too many pupils in one request (maximum 500).' });
+      }
 
       if (!term || !academicYear) {
         return res.status(400).json({ error: 'Term and academic year are required.' });

@@ -106,7 +106,7 @@ module.exports = ({ supabase }) => {
 
       const token = process.env.HELLIO_API_TOKEN || process.env.HELLIO_API_KEY;
       if (!token) {
-        return res.status(500).json({ error: 'Hellio API token is not configured on the server. Set HELLIOMESSAGING_API_TOKEN in .env / Vercel env vars.' });
+        return res.status(500).json({ error: 'Hellio API token is not configured on the server. Set HELLIO_API_TOKEN in .env / Vercel environment variables.' });
       }
 
       const baseUrl = (process.env.HELLIO_BASE_URL || 'https://api.helliomessaging.com/v1').replace(/\/+$/, '');
