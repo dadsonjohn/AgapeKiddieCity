@@ -107,6 +107,9 @@ async function logout() {
   showAuthScreen();
 }
 
+const signupCodeForm = document.getElementById('signup-code-form');
+if (signupCodeForm) signupCodeForm.addEventListener('submit', generateSignupCode);
+
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   showAuthError('');
@@ -170,8 +173,136 @@ document.getElementById('signup-form').addEventListener('submit', async (e) => {
   }
 });
 
+// --- Signup codes (admin only) ---
+async function loadSignupCodes() {
+  const tbody = document.getElementById('signup-code-table-body');
+  if (!tbody) return;
+
+  try {
+    const res = await apiFetch(`${API}/auth/signup-codes`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to load the signup codes');
+    renderSignupCodes(data.codes || []);
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${escapeHtml(err.message || 'Failed to load the signup codes')}</td></tr>`;
+  }
+}
+
+function renderSignupCodes(codes) {
+  const tbody = document.getElementById('signup-code-table-body');
+  tbody.innerHTML = '';
+
+  if (!codes.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">No codes yet. Generate one above to onboard a new account.</td></tr>';
+    return;
+  }
+
+  codes.forEach(code => {
+    const usedBy = (code.accounts && code.accounts[0]) || null;
+    let statusHtml;
+    if (code.revoked_at) {
+      statusHtml = '<span class="badge badge-light">Revoked</span>';
+    } else if (usedBy) {
+      statusHtml = `<span class="code-status-used">Used by <strong>${escapeHtml(usedBy.full_name)}</strong><br><span class="muted">${escapeHtml(usedBy.email)}</span></span>`;
+    } else if (code.consumed_at) {
+      statusHtml = '<span class="badge badge-warning">Used</span>';
+    } else {
+      statusHtml = '<span class="badge">Unused</span>';
+    }
+
+    const unused = !code.revoked_at && !code.consumed_at;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><code class="code-chip">${escapeHtml(code.code)}</code></td>
+      <td>${code.role === 'admin' ? 'Admin' : 'Teacher'}</td>
+      <td>${code.label ? escapeHtml(code.label) : '<span class="muted">—</span>'}</td>
+      <td>${escapeHtml(code.created_at ? new Date(code.created_at).toLocaleDateString() : '—')}</td>
+      <td>${statusHtml}</td>
+      <td class="row-actions">${unused ? `
+        <button class="btn btn-sm btn-secondary" data-code="${escapeHtml(code.code)}" onclick="copySignupCode(this)">Copy</button>
+        <button class="btn btn-sm btn-danger" onclick="revokeSignupCode(${Number(code.id)}, this)">Revoke</button>` : ''}
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function generateSignupCode(event) {
+  event.preventDefault();
+  const roleEl = document.getElementById('signup-code-role');
+  const labelEl = document.getElementById('signup-code-label');
+  const submit = document.getElementById('signup-code-submit');
+  submit.disabled = true;
+
+  try {
+    const res = await apiFetch(`${API}/auth/signup-codes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: roleEl.value, label: labelEl.value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not generate the code');
+
+    document.getElementById('signup-code-result-role').textContent = data.code.role === 'admin' ? 'Admin' : 'Teacher';
+    document.getElementById('signup-code-result-code').textContent = data.code.code;
+    document.getElementById('signup-code-result').hidden = false;
+    labelEl.value = '';
+    await loadSignupCodes();
+  } catch (err) {
+    alert(err.message || 'Could not generate the code');
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function copySignupCode(buttonEl) {
+  const code = (buttonEl && buttonEl.dataset.code)
+    || (document.getElementById('signup-code-result-code') || {}).textContent
+    || '';
+  const copied = await copyTextToClipboard(code);
+  const original = buttonEl.textContent;
+  buttonEl.textContent = copied ? 'Copied!' : 'Copy failed';
+  setTimeout(() => { buttonEl.textContent = original; }, 1600);
+}
+
+async function copyTextToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (err) {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.cssText = 'position:fixed;opacity:0;top:0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch (fallbackErr) {
+      return false;
+    }
+  }
+}
+
+async function revokeSignupCode(id, buttonEl) {
+  if (!confirm('Revoke this unused code? It will no longer create an account.')) return;
+  if (buttonEl) buttonEl.disabled = true;
+
+  try {
+    const res = await apiFetch(`${API}/auth/signup-codes/${id}/revoke`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not revoke the code');
+    await loadSignupCodes();
+  } catch (err) {
+    alert(err.message || 'Could not revoke the code');
+    if (buttonEl) buttonEl.disabled = false;
+  }
+}
+
 // --- Team accounts (admin only) ---
 async function loadTeam() {
+  loadSignupCodes();
   try {
     const res = await apiFetch(`${API}/auth/users`);
     const data = await res.json();
@@ -193,6 +324,7 @@ async function loadTeam() {
             <option value="teacher" ${user.role === 'teacher' ? 'selected' : ''}>Teacher</option>
           </select>
         </td>
+        <td>${user.signup_code ? `<code class="code-chip code-chip-sm">${escapeHtml(user.signup_code)}</code>` : '<span class="muted">—</span>'}</td>
         <td>${escapeHtml(joined)}</td>
         <td class="row-actions">
           <button class="btn btn-sm btn-danger" ${isSelf ? 'disabled title="You cannot delete your own account"' : ''} onclick="removeUser('${user.id}', this)">Remove</button>
@@ -202,7 +334,7 @@ async function loadTeam() {
     });
 
     if (!data.users.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No accounts found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">No accounts found.</td></tr>';
     }
   } catch (err) {
     alert(err.message || 'Failed to load accounts');
