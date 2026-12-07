@@ -36,6 +36,8 @@ function baseSupabase({ priorCount, claimResult, claimError }) {
     },
     rpc: async (name) => {
       if (name === 'claim_first_admin') return { data: claimResult, error: claimError || null };
+      if (name === 'consume_signup_code') return { data: null, error: { code: 'P0001', message: 'INVALID_CODE' } };
+      if (name === 'release_signup_code') return { data: true, error: null };
       return { data: true, error: null };
     }
   };

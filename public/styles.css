@@ -727,3 +727,27 @@ table tr:hover { background: var(--bg-soft); }
 /* ---------- Helpers ---------- */
 #pupils-table-body td:nth-child(2),
 #attendance-table-body td:nth-child(2) { white-space: nowrap; }
+/* ---------- Signup codes ---------- */
+.signup-codes-body { padding: 1rem 1.25rem 1.25rem; }
+.signup-code-form {
+  display: grid; grid-template-columns: minmax(140px, 200px) 1fr auto;
+  gap: 1rem; align-items: end; margin-bottom: 1rem;
+}
+.signup-code-result {
+  display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;
+  background: var(--green-50, #f0fdf4); border: 1px dashed var(--green-600);
+  border-radius: var(--radius-sm); padding: 0.75rem 1rem; margin-bottom: 1rem;
+}
+.code-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem; background: #fff; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); padding: 0.35rem 0.7rem;
+  letter-spacing: 0.08em; user-select: all; white-space: nowrap;
+}
+.signup-codes-table { min-width: 720px; }
+.code-status-used { color: var(--ink-700); font-size: 0.85rem; }
+
+@media (max-width: 800px) {
+  .signup-code-form { grid-template-columns: 1fr; }
+}
+.code-chip-sm { font-size: 0.78rem; padding: 0.2rem 0.45rem; }

@@ -521,12 +521,61 @@
         <h2>Team Accounts</h2>
       </div>
       <p class="hint">Administrators can manage pupils, fees, and delete requests. Teachers can add pupils, view the directory, and take attendance; deleting a pupil requires administrator approval.</p>
+
+      <div class="fee-group signup-codes-panel">
+        <div class="fee-group-header">
+          <div>
+            <h4>Signup Codes</h4>
+            <span class="badge">Single use</span>
+          </div>
+        </div>
+        <div class="signup-codes-body">
+          <p class="hint">Generate a code for a new account. Each code creates exactly one account with the role you choose, then stops working. Share it privately — anyone holding it can create that one account.</p>
+          <form id="signup-code-form" class="signup-code-form">
+            <div class="form-group">
+              <label for="signup-code-role">Role</label>
+              <select id="signup-code-role" required>
+                <option value="teacher">Teacher</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="signup-code-label">Note <span class="muted">(optional)</span></label>
+              <input type="text" id="signup-code-label" maxlength="80" autocomplete="off" placeholder="Who is this for? e.g. Mrs Owusu – Maths" />
+            </div>
+            <button type="submit" class="btn btn-primary" id="signup-code-submit">Generate Code</button>
+          </form>
+          <div class="signup-code-result" id="signup-code-result" hidden>
+            <span class="muted">New <strong id="signup-code-result-role"></strong> code:</span>
+            <code class="code-chip" id="signup-code-result-code"></code>
+            <button type="button" class="btn btn-sm btn-secondary" id="signup-code-copy" onclick="copySignupCode(this)">Copy</button>
+          </div>
+          <div class="table-wrap">
+            <table class="signup-codes-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Role</th>
+                  <th>Note</th>
+                  <th>Created</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="signup-code-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="subheading">Accounts</div>
       <table>
         <thead>
           <tr>
             <th>Name</th>
             <th>Email</th>
             <th>Role</th>
+            <th>Signed up with</th>
             <th>Joined</th>
             <th>Actions</th>
           </tr>
