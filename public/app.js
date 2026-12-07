@@ -155,7 +155,8 @@ document.getElementById('signup-form').addEventListener('submit', async (e) => {
       body: JSON.stringify({
         full_name: document.getElementById('signup-name').value,
         email: document.getElementById('signup-email').value,
-        password
+        password,
+        invite_code: (document.getElementById('signup-invite') || {}).value || ''
       })
     });
     const data = await res.json();
@@ -407,7 +408,7 @@ async function loadDashboard() {
     tbody.innerHTML = '';
     data.pupilsPerSection.forEach(s => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${s.section}</td><td>${s.count}</td>`;
+      tr.innerHTML = `<td>${escapeHtml(s.section)}</td><td>${escapeHtml(s.count)}</td>`;
       tbody.appendChild(tr);
     });
 
@@ -415,7 +416,7 @@ async function loadDashboard() {
     classBody.innerHTML = '';
     (data.pupilsPerClass || []).forEach(c => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${escapeHtml(c.class_level)}</td><td>${escapeHtml(c.section)}</td><td>${c.count}</td>`;
+      tr.innerHTML = `<td>${escapeHtml(c.class_level)}</td><td>${escapeHtml(c.section)}</td><td>${escapeHtml(c.count)}</td>`;
       classBody.appendChild(tr);
     });
   } catch (err) {
@@ -485,7 +486,7 @@ async function loadPupils() {
         <td>${escapeHtml(formatDate(p.date_of_birth))}</td>
         <td>${escapeHtml(p.guardian_name)}</td>
         <td>${escapeHtml(p.guardian_phone)}</td>
-        <td><span class="status-badge status-${p.enrollment_status}">${escapeHtml(p.enrollment_status)}</span></td>
+        <td><span class="status-badge status-${escapeHtml(p.enrollment_status)}">${escapeHtml(p.enrollment_status)}</span></td>
         <td class="row-actions">${actions}</td>
       `;
       tbody.appendChild(tr);
@@ -748,7 +749,7 @@ function renderReceipts(receipts) {
         <td>${escapeHtml(receipt.pupil_name || '—')}</td>
         <td>${escapeHtml(receipt.pupil_class || '—')}</td>
         <td><span class="money" data-money-scope="fees" data-value="${Number(receipt.amount_paid || 0)}"></span></td>
-        <td><span class="status-badge status-${type}">${escapeHtml(receipt.payment_type || 'Partial')}</span></td>
+        <td><span class="status-badge status-${escapeHtml(type)}">${escapeHtml(receipt.payment_type || 'Partial')}</span></td>
         <td><span class="money" data-money-scope="fees" data-value="${Number(receipt.balance_after || 0)}"></span></td>
         <td class="row-actions">
           <button class="btn btn-sm btn-primary" onclick="openReceiptModalById(${receipt.id})">Receipt</button>
@@ -858,7 +859,7 @@ function renderFeeGroups(invoices) {
     const sectionCollected = sectionInvoices.reduce((s, inv) => s + Number(inv.amount_paid || 0), 0);
 
     html += `
-      <section class="fee-section fee-section-${sectionSlugs[section]}">
+      <section class="fee-section fee-section-${escapeHtml(sectionSlugs[section] || 'other')}">
         <div class="fee-section-header">
           <div class="fee-section-title">
             <h3>${section}</h3>
@@ -886,7 +887,7 @@ function renderFeeGroups(invoices) {
           <td><span class="money" data-money-scope="fees" data-value="${Number(inv.amount_billed || 0)}"></span></td>
           <td><span class="money" data-money-scope="fees" data-value="${Number(inv.amount_paid || 0)}"></span></td>
           <td><span class="money" data-money-scope="fees" data-value="${Number(inv.balance_due || 0)}"></span></td>
-          <td><span class="status-badge status-${inv.status}">${inv.status}</span></td>
+          <td><span class="status-badge status-${escapeHtml(inv.status)}">${escapeHtml(inv.status)}</span></td>
           <td class="row-actions">
             <button class="btn btn-sm btn-success" onclick="openPaymentModal(${inv.id})">Pay</button>
             <button class="btn btn-sm btn-danger" onclick="deleteInvoice(${inv.id})">Delete</button>

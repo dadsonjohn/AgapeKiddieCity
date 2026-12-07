@@ -2,6 +2,9 @@ const express = require('express');
 const { CLASS_LEVELS, normalizeClassLevel } = require('../constants');
 const { fail, parseId, comparePupils, isMissingTable, isMissingColumn } = require('./helpers');
 
+const ALLOWED_ENROLLMENT_STATUS = ['Active', 'Inactive'];
+const MAX_LIST = 5000;
+
 function normalizeName(value) {
   return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
@@ -114,14 +117,14 @@ module.exports = ({ supabase, requireAdmin }) => {
           query = query.eq('gender', gender);
         }
         if (req.query.search) {
-          const term = String(req.query.search).replace(/[%,()]/g, ' ').trim();
+          const term = String(req.query.search).replace(/[%,()]/g, ' ').trim().slice(0, 80);
           if (term) {
             const pattern = `%${term}%`;
             query = query.or(`full_name.ilike.${pattern},guardian_name.ilike.${pattern}`);
           }
         }
 
-        return query;
+        return query.limit(MAX_LIST);
       };
 
       let { data, error } = await buildQuery(true);
@@ -285,7 +288,10 @@ module.exports = ({ supabase, requireAdmin }) => {
       const section = req.body.section;
       const guardianName = String(req.body.guardian_name || '').trim().replace(/\s+/g, ' ');
       const guardianPhone = normalizePhone(req.body.guardian_phone);
-      const enrollmentStatus = req.body.enrollment_status || 'Active';
+      const enrollmentStatus = String(req.body.enrollment_status || 'Active').trim();
+      if (!ALLOWED_ENROLLMENT_STATUS.includes(enrollmentStatus)) {
+        return res.status(400).json({ error: 'Enrollment status must be Active or Inactive' });
+      }
       const birthday = normalizeBirthday(req.body.date_of_birth);
       const gender = normalizeGender(req.body.gender);
 
@@ -367,7 +373,10 @@ module.exports = ({ supabase, requireAdmin }) => {
       const section = req.body.section;
       const guardianName = String(req.body.guardian_name || '').trim().replace(/\s+/g, ' ');
       const guardianPhone = normalizePhone(req.body.guardian_phone);
-      const enrollmentStatus = req.body.enrollment_status || 'Active';
+      const enrollmentStatus = String(req.body.enrollment_status || 'Active').trim();
+      if (!ALLOWED_ENROLLMENT_STATUS.includes(enrollmentStatus)) {
+        return res.status(400).json({ error: 'Enrollment status must be Active or Inactive' });
+      }
       const birthday = normalizeBirthday(req.body.date_of_birth);
       const gender = normalizeGender(req.body.gender);
 

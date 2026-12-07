@@ -20,6 +20,7 @@ A lightweight school ERP web application for Agape Kiddie City Academy, built wi
 | **Teacher** | Add pupils, view the pupil directory, take/edit attendance, and request a pupil deletion. Fees, money totals, pupil editing, and direct deletion are hidden and blocked by the API. |
 
 - Open the app and choose **Sign Up** for the first account. That account becomes the **Admin**.
+- Once any account exists, new signups require a **signup code** (`SIGNUP_INVITE_CODE` in `.env` / Vercel env vars). Set `ALLOW_OPEN_SIGNUP=true` only if you deliberately want open registration.
 - Later sign-ups automatically become **Teachers**.
 - An admin can open **Team** to promote a teacher to admin, demote an admin, or remove an account.
 - Sessions last 7 days and are stored in a signed, HTTP-only cookie.
@@ -41,7 +42,8 @@ Simple ERP/
 ├── erp.db                  # Old local database (kept only as a backup)
 ├── supabase/
 │   ├── schema.sql          # Full schema for a fresh database
-│   └── apply-updates.sql   # Idempotent update for an existing database
+│   ├── apply-updates.sql   # Idempotent update for an existing database
+│   └── apply-fixes.sql     # Atomic payments, bootstrap-admin claim, invoice dedupe
 ├── scripts/
 │   ├── apply-schema.js     # Applies schema.sql using SUPABASE_DB_URL
 │   └── migrate-local-to-supabase.js  # Copies erp.db into Supabase
@@ -108,6 +110,13 @@ Choose **one** of these options.
 > birthdays, receipts, delete requests, and SMS history are only saved after it
 > is run.
 
+> **Latest hardening fixes?** After `supabase/apply-updates.sql` (or `schema.sql`),
+> also run `supabase/apply-fixes.sql`. It makes fee payments atomic and
+> transaction-safe (overpayments are rejected), adds the duplicate-invoice
+> protection used by the General Invoice action, claims the bootstrap
+> admin slot atomically, and widens receipt numbers. It is safe to run more
+> than once. The app falls back to the old behaviour until it is applied.
+
 **Option B — from the terminal:**
 
 Add your database connection string to `.env` (Supabase Dashboard → Project Settings → Database → Connection string → URI):
@@ -163,6 +172,7 @@ If the server reports that tables are missing, repeat step 2.
 | `npm run setup` | Apply `supabase/schema.sql` using `SUPABASE_DB_URL` |
 | `npm run migrate` | Copy `erp.db` into Supabase |
 | `npm run migrate -- --force` | Wipe Supabase data, then copy `erp.db` |
+| `npm test` | Run the automated test suite (`node:test`) |
 
 ## 5. Deploy to Vercel
 
@@ -186,6 +196,12 @@ SESSION_SECRET
 `SESSION_SECRET` is optional; when omitted, the server signs login cookies with
 `SUPABASE_SECRET_KEY`. The secret key is server-side only. Do not expose it to
 the browser or commit it to Git.
+
+## Automated checks
+
+GitHub Actions (`.github/workflows/ci.yml`) installs dependencies, syntax-checks
+every JavaScript file, audits production dependencies, and runs `npm test` on
+pushes to `main` and `arena/*` branches and on pull requests to `main`.
 
 ## Health check
 

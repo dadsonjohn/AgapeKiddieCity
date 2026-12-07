@@ -1,8 +1,18 @@
 const express = require('express');
 const { SECTIONS, CLASS_ORDER } = require('../constants');
-const { fail, parseId, mapInvoice, compareInvoices, isMissingTable, isMissingColumn } = require('./helpers');
+const {
+  fail, parseId, mapInvoice, compareInvoices,
+  isMissingTable, isMissingColumn, isMissingUniqueConstraint, isMissingFunction
+} = require('./helpers');
 
 const INVOICE_SELECT = '*, pupil:pupils(full_name, section, class_level)';
+const MAX_LIST = 5000;
+const MAX_RECEIPTS = 500;
+const MAX_AMOUNT = 1e9;
+
+function cleanText(value, max) {
+  return String(value ?? '').trim().slice(0, max);
+}
 
 module.exports = ({ supabase }) => {
   const router = express.Router();
@@ -15,7 +25,8 @@ module.exports = ({ supabase }) => {
         .from('receipts')
         .select('*')
         .order('paid_on', { ascending: false })
-        .order('id', { ascending: false });
+        .order('id', { ascending: false })
+        .limit(MAX_RECEIPTS);
 
       if (error) {
         if (isMissingTable(error)) {
@@ -35,7 +46,8 @@ module.exports = ({ supabase }) => {
     try {
       const { data, error } = await supabase
         .from('fee_invoices')
-        .select(INVOICE_SELECT);
+        .select(INVOICE_SELECT)
+        .limit(MAX_LIST);
 
       if (error) throw error;
 
@@ -49,7 +61,11 @@ module.exports = ({ supabase }) => {
   // CREATE a general invoice for a whole group (section or class)
   router.post('/bulk', async (req, res) => {
     try {
-      const { target, term, academic_year, amount_billed, description } = req.body;
+      const target = req.body.target;
+      const term = cleanText(req.body.term, 60);
+      const academic_year = cleanText(req.body.academic_year, 40);
+      const description = cleanText(req.body.description, 200);
+      const amount_billed = req.body.amount_billed;
 
       const validTargets = ['all', ...SECTIONS, ...CLASS_ORDER];
       if (!target || !validTargets.includes(target)) {
@@ -60,14 +76,15 @@ module.exports = ({ supabase }) => {
       }
 
       const amountBilled = parseFloat(amount_billed);
-      if (!Number.isFinite(amountBilled) || amountBilled < 0) {
+      if (!Number.isFinite(amountBilled) || amountBilled < 0 || amountBilled > MAX_AMOUNT) {
         return res.status(400).json({ error: 'Amount must be a valid number' });
       }
 
       let pupilQuery = supabase
         .from('pupils')
         .select('id')
-        .eq('enrollment_status', 'Active');
+        .eq('enrollment_status', 'Active')
+        .limit(MAX_LIST);
 
       if (target !== 'all') {
         if (SECTIONS.includes(target)) {
@@ -110,10 +127,22 @@ module.exports = ({ supabase }) => {
 
       let created = 0;
       if (rows.length > 0) {
-        const { data: inserted, error: insertError } = await supabase
+        // Prefer an atomic insert-or-skip. This needs the unique index on
+        // (pupil_id, term, academic_year) from supabase/apply-fixes.sql. Until
+        // then, fall back to a plain insert (the existence check above still
+        // prevents duplicates in the common case).
+        let { data: inserted, error: insertError } = await supabase
           .from('fee_invoices')
-          .insert(rows)
+          .upsert(rows, { onConflict: 'pupil_id,term,academic_year', ignoreDuplicates: true })
           .select('id');
+
+        if (insertError && isMissingUniqueConstraint(insertError)) {
+          ({ data: inserted, error: insertError } = await supabase
+            .from('fee_invoices')
+            .insert(rows)
+            .select('id'));
+        }
+
         if (insertError) throw insertError;
         created = (inserted || []).length;
       }
@@ -153,10 +182,19 @@ module.exports = ({ supabase }) => {
   // CREATE a new fee invoice for a single pupil
   router.post('/', async (req, res) => {
     try {
-      const { pupil_id, term, academic_year, amount_billed, description } = req.body;
+      const pupil_id = req.body.pupil_id;
+      const term = cleanText(req.body.term, 60);
+      const academic_year = cleanText(req.body.academic_year, 40);
+      const description = cleanText(req.body.description, 200);
+      const amount_billed = req.body.amount_billed;
 
-      if (!pupil_id || !term || !academic_year || amount_billed === undefined) {
+      if (!pupil_id || !term || !academic_year || amount_billed === undefined || amount_billed === '') {
         return res.status(400).json({ error: 'All fields are required' });
+      }
+
+      const amountBilled = parseFloat(amount_billed);
+      if (!Number.isFinite(amountBilled) || amountBilled < 0 || amountBilled > MAX_AMOUNT) {
+        return res.status(400).json({ error: 'Amount must be a valid number between 0 and 1,000,000,000' });
       }
 
       const pupilId = parseId(pupil_id);
@@ -177,7 +215,7 @@ module.exports = ({ supabase }) => {
           term,
           academic_year,
           description: description || null,
-          amount_billed: parseFloat(amount_billed) || 0,
+          amount_billed: amountBilled,
           amount_paid: 0,
           status: 'Unpaid'
         })
@@ -197,12 +235,61 @@ module.exports = ({ supabase }) => {
       const invoiceId = parseId(req.params.id);
       if (!invoiceId) return res.status(404).json({ error: 'Invoice not found' });
 
-      const { amount_paid, note } = req.body;
+      const { amount_paid } = req.body;
+      const note = cleanText(req.body.note, 200) || null;
       const paymentAmount = parseFloat(amount_paid);
-      if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      if (!Number.isFinite(paymentAmount) || paymentAmount <= 0 || paymentAmount > MAX_AMOUNT) {
         return res.status(400).json({ error: 'Valid payment amount is required' });
       }
 
+      const issuedBy = req.user ? (req.user.full_name || req.user.email) : null;
+
+      // Preferred path: a single transaction in Postgres (see
+      // supabase/apply-fixes.sql). It locks the invoice row, rejects
+      // overpayment, and keeps invoice + payment + receipt consistent.
+      const { data: rpcResult, error: rpcError } = await supabase
+        .rpc('record_payment', {
+          p_invoice_id: invoiceId,
+          p_amount_paid: paymentAmount,
+          p_note: note,
+          p_issued_by: issuedBy
+        });
+
+      if (!rpcError) {
+        const { data: updated, error: fetchError } = await supabase
+          .from('fee_invoices')
+          .select(INVOICE_SELECT)
+          .eq('id', invoiceId)
+          .single();
+        if (fetchError) throw fetchError;
+
+        return res.status(201).json({
+          invoice: mapInvoice(updated),
+          receipt: (rpcResult && rpcResult.receipt) || null,
+          setupRequired: Boolean(rpcResult && rpcResult.setup_required)
+        });
+      }
+
+      if (!isMissingFunction(rpcError)) {
+        const msg = String(rpcError.message || '');
+        if (msg.includes('INVOICE_NOT_FOUND')) {
+          return res.status(404).json({ error: 'Invoice not found' });
+        }
+        if (msg.includes('INVALID_AMOUNT')) {
+          return res.status(400).json({ error: 'Valid payment amount is required' });
+        }
+        if (msg.includes('OVERPAYMENT')) {
+          const remaining = Number(msg.split(':')[1]);
+          return res.status(400).json({
+            error: `That payment is more than the outstanding balance of ${Number.isFinite(remaining) ? remaining.toFixed(2) : 'the invoice'}. Record the change or adjust the amount.`
+          });
+        }
+        throw rpcError;
+      }
+
+      // Fallback for databases where supabase/apply-fixes.sql has not been run:
+      // read-modify-write with best-effort rollback (the previous behaviour),
+      // plus an explicit overpayment guard.
       const { data: invoice, error: invoiceError } = await supabase
         .from('fee_invoices')
         .select(INVOICE_SELECT)
@@ -214,6 +301,12 @@ module.exports = ({ supabase }) => {
       const mappedInvoice = mapInvoice(invoice);
       const billed = Number(mappedInvoice.amount_billed || 0);
       const oldAmountPaid = Number(mappedInvoice.amount_paid || 0);
+      const remaining = Math.max(0, billed - oldAmountPaid);
+      if (paymentAmount > remaining) {
+        return res.status(400).json({
+          error: `That payment is more than the outstanding balance of ${remaining.toFixed(2)}. Record the change or adjust the amount.`
+        });
+      }
       const newAmountPaid = oldAmountPaid + paymentAmount;
 
       let status = 'Unpaid';
@@ -261,8 +354,8 @@ module.exports = ({ supabase }) => {
         total_paid: newAmountPaid,
         balance_after: Math.max(0, billed - newAmountPaid),
         payment_type: status === 'Paid' ? 'Full' : 'Partial',
-        note: note || null,
-        issued_by: req.user ? (req.user.full_name || req.user.email) : null
+        note: note,
+        issued_by: issuedBy
       };
 
       const { data: receiptData, error: receiptError } = await supabase
@@ -317,7 +410,8 @@ module.exports = ({ supabase }) => {
         .from('payments')
         .select('*')
         .eq('invoice_id', invoiceId)
-        .order('payment_date', { ascending: false });
+        .order('payment_date', { ascending: false })
+        .limit(1000);
 
       if (error) throw error;
       res.json(data || []);

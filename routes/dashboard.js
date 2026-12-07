@@ -48,7 +48,11 @@ module.exports = ({ supabase }) => {
         const invoices = invoiceResult.data || [];
         totalBilled = invoices.reduce((sum, invoice) => sum + Number(invoice.amount_billed || 0), 0);
         totalCollected = invoices.reduce((sum, invoice) => sum + Number(invoice.amount_paid || 0), 0);
-        outstandingBalance = totalBilled - totalCollected;
+        // Overpaid invoices do not count as negative outstanding; clamp per invoice.
+        outstandingBalance = invoices.reduce(
+          (sum, invoice) => sum + Math.max(0, Number(invoice.amount_billed || 0) - Number(invoice.amount_paid || 0)),
+          0
+        );
       }
 
       res.json({
