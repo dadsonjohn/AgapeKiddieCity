@@ -80,15 +80,16 @@ body {
 
 .auth-brand { text-align: center; margin-bottom: 1.5rem; }
 
-.auth-logo {
-  width: 64px; height: 64px;
-  margin: 0 auto 0.75rem;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--green-600), var(--green-700));
-  color: #fff;
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 700; font-size: 1.25rem; letter-spacing: 0.05em;
-  box-shadow: 0 6px 16px rgba(22, 163, 74, 0.35);
+.auth-logo-img {
+  display: block; width: 180px; height: auto;
+  margin: 0 auto 0.6rem;
+  border-radius: var(--radius-sm);
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
 .auth-brand h1 { font-size: 1.35rem; color: var(--ink-900); font-weight: 700; }
@@ -167,6 +168,13 @@ header {
 }
 
 header h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.01em; }
+header h1.header-brand { display: flex; align-items: center; gap: 0.65rem; }
+.header-logo { height: 42px; width: auto; display: block; }
+
+@media (max-width: 900px) {
+  header h1 { font-size: 1.05rem; }
+  .header-logo { height: 34px; }
+}
 
 nav { display: flex; flex-wrap: wrap; gap: 0.25rem; }
 
@@ -519,9 +527,7 @@ table tr:hover { background: var(--bg-soft); }
   border-bottom: 2px solid var(--green-700);
 }
 .receipt-logo {
-  width: 48px; height: 48px; border-radius: 50%;
-  background: var(--green-600); color: #fff; display: flex; align-items: center;
-  justify-content: center; font-weight: 700; letter-spacing: 0.05em;
+  width: 56px; height: 56px; object-fit: contain; flex: 0 0 auto;
 }
 .receipt-header h2 { font-size: 1.15rem; color: var(--ink-900); font-weight: 700; }
 .receipt-header p { font-size: 0.85rem; color: var(--ink-500); text-transform: uppercase; letter-spacing: 0.08em; }
@@ -558,6 +564,7 @@ table tr:hover { background: var(--bg-soft); }
   #receipt-modal .close, #receipt-modal .receipt-actions,
   #report-modal .close, #report-modal .receipt-actions { display: none !important; }
   .receipt, .report-card { border: none; padding: 0; }
+  .receipt-logo { width: 64px; height: 64px; }
 }
 
 /* ---------- Messages / SMS ---------- */
