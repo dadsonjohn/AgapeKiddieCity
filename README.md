@@ -6,6 +6,7 @@ A lightweight school ERP web application for Agape Kiddie City Academy, built wi
 
 ## Features
 
+- **School branding**: the Agape Kiddie City Academy logo appears on the login screen, in the top navigation, on payment receipts and end-of-term report cards, and as the browser/touch icon.
 - **Accounts & Roles**: Log in or sign up. The first account becomes the administrator; every later sign-up is a teacher. Admins manage pupils, fees, and team accounts. Teachers can add pupils, view the directory, and take attendance; deleting a pupil requires administrator approval.
 - **Dashboard Summary**: Total pupils by section (Crèche, Kindergarten, Primary) and by class (Kindergarten 1–2, Primary 1–6), plus fees billed, fees collected, and outstanding balances (admins only).
 - **Pupils Directory**: Add, view, search, and filter pupils by section and class. An optional birthday can be recorded. Duplicate pupil names are rejected, and guardian phone numbers must be exactly 10 digits.
@@ -57,7 +58,8 @@ Simple ERP/
 └── public/
     ├── index.html          # Main frontend page (login + app)
     ├── styles.css          # Styling
-    └── app.js              # Frontend JavaScript
+    ├── app.js              # Frontend JavaScript
+    └── images/             # School logo, favicon, and touch icon
 ```
 
 ## Prerequisites

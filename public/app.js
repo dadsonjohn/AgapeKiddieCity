@@ -911,7 +911,7 @@ function openReceiptModal(receipt) {
 
   area.innerHTML = `
     <div class="receipt-header">
-      <div class="receipt-logo">AK</div>
+      <img class="receipt-logo" src="images/logo-emblem.png" alt="Agape Kiddie City Academy logo" />
       <div>
         <h2>Agape Kiddie City Academy</h2>
         <p>Official Fee Receipt</p>
@@ -2662,7 +2662,7 @@ function openReportModal(report) {
 
   area.innerHTML = `
     <div class="receipt-header">
-      <div class="receipt-logo">AK</div>
+      <img class="receipt-logo" src="images/logo-emblem.png" alt="Agape Kiddie City Academy logo" />
       <div>
         <h2>Agape Kiddie City Academy</h2>
         <p>End of Term Report</p>
